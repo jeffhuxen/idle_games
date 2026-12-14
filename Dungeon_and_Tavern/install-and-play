@@ -1,0 +1,66 @@
+#!/usr/bin/python3
+"""Install a private copy for the current user and start it."""
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+
+from PyQt6 import QtQml, QtQuick, QtWidgets
+import sprites
+from storage import data_dir
+
+
+def install():
+    source = Path(__file__).resolve().parent
+    data = data_dir().resolve()
+    target = data / 'app'
+    menu = data.parent / 'applications'
+    target.mkdir(parents=True, exist_ok=True)
+    menu.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=data) as stage:
+        stage = Path(stage)
+        for name in ('play', 'main.py', 'balance.py', 'desktop.py', 'game.py',
+                     'paint.py', 'panels.py', 'scenery.py', 'scenes.py',
+                     'sprites.py', 'storage.py', 'view.py', 'Dock.qml', 'Manual.qml'):
+            shutil.copy2(source / name, stage / name)
+        (stage / 'play').chmod(0o755)
+        if not sprites.icon('lantern').scaled(96, 96).save(str(stage / 'lantern.png')):
+            raise OSError('Could not write the launcher icon')
+        for item in stage.iterdir():
+            item.replace(target / item.name)
+    executable = target / 'play'
+    path = str(executable).replace('%', '%%')
+    for char in ('\\', '"', '`', '$'):
+        path = path.replace(char, '\\' + char)
+    path = path.replace('\\', '\\\\')
+    entry = f"""[Desktop Entry]
+Type=Application
+Name=Dungeon & Tavern
+Comment=An idle dungeon expedition and a tavern on the edges of your desktop
+Exec="{path}"
+Icon={target / 'lantern.png'}
+Terminal=false
+Categories=Game;RolePlaying;
+StartupNotify=false
+Actions=Manual;
+
+[Desktop Action Manual]
+Name=Use movable windows
+Exec="{path}" --manual
+"""
+    launcher = menu / 'dungeon-and-tavern.desktop'
+    with tempfile.NamedTemporaryFile(mode='w', dir=menu, delete=False) as tmp:
+        tmp.write(entry)
+    Path(tmp.name).chmod(0o644)
+    Path(tmp.name).replace(launcher)
+    print(f'Installed Dungeon & Tavern in {target}', flush=True)
+    return executable
+
+
+if __name__ == '__main__':
+    try:
+        executable = install()
+        os.execv(executable, [str(executable), *sys.argv[1:]])
+    except OSError as error:
+        sys.exit(f'Dungeon & Tavern: {error}')

@@ -1,0 +1,60 @@
+#!/usr/bin/python3
+"""Install the current build in the user's Games menu and launch it."""
+import os
+from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
+
+from landscape import sheet
+from session import data_home
+
+
+def install():
+    source = Path(__file__).resolve().parent
+    home = data_home().resolve()
+    app = home / 'app'
+    menu = home.parent / 'applications'
+    (app / 'assets').mkdir(parents=True, exist_ok=True)
+    menu.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=home) as tmp:
+        stage = Path(tmp)
+        files = ['main.py', 'session.py', 'desktop.py', 'game.py', 'paint.py',
+                 'landscape.py', 'underground.py', 'ocean.py', 'strip.py', 'Dock.qml', 'play']
+        (stage / 'assets').mkdir()
+        for name in files + ['assets/' + f.name for f in (source / 'assets').glob('*.png')]:
+            shutil.copy2(source/name, stage/name)
+        (stage/'play').chmod(0o755)
+        if not sheet('train').copy(111,0,62,39).scaled(124,78).save(str(stage/'engine.png')):
+            raise OSError('Failed to write icon')
+        for item in stage.rglob('*'):
+            if item.is_file():
+                item.replace(app / item.relative_to(stage))
+        path = str(app/'play').replace('%','%%')
+        for char in ('\\','"','$','`'):
+            path = path.replace(char,'\\'+char)
+        path = path.replace('\\','\\\\')
+        entry = stage/'pocket-railway.desktop'
+        entry.write_text(f"""[Desktop Entry]
+Name=Pocket Railway
+Comment=Watch an idle freight railway along both edges of the desktop
+Type=Application
+Exec="{path}"
+Icon={app / 'engine.png'}
+Terminal=false
+Categories=Game;Simulation;
+StartupNotify=false
+Actions=Manual;
+
+[Desktop Action Manual]
+Name=Use movable windows
+Exec="{path}" --manual
+""")
+        entry.replace(menu/entry.name)
+    return app/'play'
+
+
+if __name__ == '__main__':
+    import sys
+    executable = install()
+    print(f'Installed Pocket Railway in {executable.parent}', flush=True)
+    os.execv(executable,[str(executable), *sys.argv[1:]])

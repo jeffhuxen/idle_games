@@ -1,0 +1,59 @@
+#!/usr/bin/python3
+"""Install the current build in the user's Games menu and launch it."""
+import os
+from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
+
+from sprites import icon
+from session import data_home
+
+
+def install():
+    source = Path(__file__).resolve().parent
+    home = data_home().resolve()
+    app = home / 'app'
+    menu = home.parent / 'applications'
+    app.mkdir(parents=True, exist_ok=True)
+    menu.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=home) as tmp:
+        stage = Path(tmp)
+        files = ['main.py', 'session.py', 'desktop.py', 'game.py', 'paint.py',
+                 'town.py', 'sprites.py', 'ocean.py', 'strip.py', 'Dock.qml', 'play']
+        for name in files:
+            shutil.copy2(source/name, stage/name)
+        (stage/'play').chmod(0o755)
+        if not icon().save(str(stage/'tank.png')):
+            raise OSError('Failed to write icon')
+        for item in stage.rglob('*'):
+            if item.is_file():
+                item.replace(app / item.relative_to(stage))
+        path = str(app/'play').replace('%','%%')
+        for char in ('\\','"','$','`'):
+            path = path.replace(char,'\\'+char)
+        path = path.replace('\\','\\\\')
+        entry = stage/'pocket-tank.desktop'
+        entry.write_text(f"""[Desktop Entry]
+Name=Pocket Tank
+Comment=Watch an idle ocean grow along both edges of the desktop
+Type=Application
+Exec="{path}"
+Icon={app / 'tank.png'}
+Terminal=false
+Categories=Game;Simulation;
+StartupNotify=false
+Actions=Manual;
+
+[Desktop Action Manual]
+Name=Use movable windows
+Exec="{path}" --manual
+""")
+        entry.replace(menu/entry.name)
+    return app/'play'
+
+
+if __name__ == '__main__':
+    import sys
+    executable = install()
+    print(f'Installed Pocket Tank in {executable.parent}', flush=True)
+    os.execv(executable,[str(executable), *sys.argv[1:]])
